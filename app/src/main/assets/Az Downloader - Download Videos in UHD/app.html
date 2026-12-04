@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Az Downloader - Download Videos in UHD</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100dvh;
+      background: linear-gradient(to bottom right, #0f172a, #020617, #1e1b4b);
+      font-family: system-ui, sans-serif;
+      user-select: none;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 1.5rem;
+      padding: 0 1rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. Link UI -->
+  <div id="linkUI" class="w-full max-w-2xl flex flex-col items-center gap-4">
+    <h1 class="text-4xl font-bold tracking-wide bg-gradient-to-r from-white to-indigo-300 bg-clip-text text-transparent">
+      Az Downloader
+    </h1>
+
+    <div class="flex items-center gap-3 w-full">
+      <div class="flex-1 flex items-center gap-2.5 px-3.5 py-3 rounded-xl bg-slate-950/55 border border-white/18 focus-within:border-indigo-300/75 focus-within:ring-2 focus-within:ring-indigo-500/20 transition">
+        <i class="fa-solid fa-link text-indigo-300 text-sm"></i>
+        <input type="text" id="videoUrl" placeholder="enter download link" class="w-full bg-transparent border-none outline-none text-slate-100 text-sm font-mono select-text placeholder:text-slate-100/45">
+      </div>
+      <button type="button" id="fetchBtn" class="inline-flex items-center justify-center gap-2 px-5 py-3 border border-indigo-200/40 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white font-semibold text-sm cursor-pointer shadow-lg shadow-indigo-600/40 hover:shadow-indigo-500/55 active:scale-95 transition">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <span>Fetch</span>
+      </button>
+    </div>
+
+    <div class="flex items-center justify-center gap-3">
+      <a href="#" class="text-slate-100 hover:text-indigo-300 text-lg transition" title="YouTube"><i class="fa-brands fa-youtube"></i></a>
+      <a href="#" class="text-slate-100 hover:text-indigo-300 text-lg transition" title="Instagram"><i class="fa-brands fa-instagram"></i></a>
+      <a href="#" class="text-slate-100 hover:text-indigo-300 text-lg transition" title="Facebook"><i class="fa-brands fa-facebook"></i></a>
+      <a href="#" class="text-slate-100 hover:text-indigo-300 text-lg transition" title="Twitter/X"><i class="fa-brands fa-x-twitter"></i></a>
+      <a href="#" class="text-slate-100 hover:text-indigo-300 text-lg transition" title="TikTok"><i class="fa-brands fa-tiktok"></i></a>
+    </div>
+
+    <p class="text-[0.65rem] text-slate-100/50 text-center tracking-wider uppercase font-semibold">1000+ sites supported</p>
+  </div>
+
+  <!-- 2. Fetching UI -->
+  <div id="fetchingUI" class="hidden flex flex-col items-center justify-center gap-4 h-full w-full text-center">
+    <div class="w-16 h-16 border-4 border-white/10 border-t-indigo-400 rounded-full animate-spin"></div>
+    <p class="text-base text-slate-100 font-medium tracking-wide uppercase">fetching video details, please wait</p>
+  </div>
+
+  <!-- 3. Thumbnail UI -->
+  <div id="thumbnailUI" class="hidden w-full max-w-2xl flex flex-col items-center justify-center gap-4 text-center"></div>
+
+  <script>
+    $(document).ready(function() {
+      let selectedFormat = 'Best';
+      let currentVideoUrl = '';
+      let currentVideoTitle = '';
+
+      $('#fetchBtn').on('click', function() {
+        const url = $('#videoUrl').val().trim();
+        if (!url) {
+          if (typeof Android !== 'undefined' && Android.showToast) {
+            Android.showToast('Please enter a valid URL');
+          } else {
+            alert('Please enter a valid URL');
+          }
+          return;
+        }
+        currentVideoUrl = url;
+        proceedWithDownload(url);
+      });
+
+      function proceedWithDownload(url) {
+        $('#linkUI').hide();
+        $('#fetchingUI').removeClass('hidden').addClass('flex flex-col items-center justify-center gap-4 h-full w-full text-center');
+
+        if (typeof Android !== 'undefined' && Android.fetchVideo) {
+          Android.fetchVideo(url);
+        } else {
+          setTimeout(() => {
+            onVideoInfoError('Android interface not available. Run on device.');
+          }, 1000);
+        }
+      }
+
+      window.onVideoInfoFetched = function(videoInfo) {
+        const { title, uploader, duration, thumbnail, ext, format, url } = videoInfo;
+        const durationFormatted = formatDuration(duration);
+        selectedFormat = 'Best';
+        currentVideoTitle = title;
+
+        $('#fetchingUI').removeClass('flex flex-col items-center justify-center gap-4 h-full w-full text-center').addClass('hidden');
+        $('#thumbnailUI').removeClass('hidden').addClass('flex flex-col items-center justify-center gap-4 text-center w-full max-w-2xl').html(`
+          <div class="relative group w-full max-w-md h-[180px] flex items-center justify-center bg-black/40 rounded-xl overflow-hidden border border-white/20">
+            ${thumbnail ? `<img src="${thumbnail}" alt="${escapeHtml(title)}" class="w-full h-full object-contain">` : `<div class="text-slate-400"><i class="fa-solid fa-video text-4xl"></i></div>`}
+          </div>
+          <h3 class="text-base font-semibold text-slate-100 truncate max-w-md px-2">${escapeHtml(title)}</h3>
+          <p class="text-xs text-slate-400">${escapeHtml(uploader || 'Unknown')} • ${durationFormatted}</p>
+          <div class="w-full max-w-xs flex flex-wrap justify-center gap-2">
+            <button type="button" data-res="4K" class="res-btn px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-medium border border-white/10 transition">4K</button>
+            <button type="button" data-res="1080p" class="res-btn px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-medium border border-white/10 transition">1080p</button>
+            <button type="button" data-res="720p" class="res-btn px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-medium border border-white/10 transition">720p</button>
+            <button type="button" data-res="480p" class="res-btn px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-medium border border-white/10 transition">480p</button>
+            <button type="button" data-res="Best" class="res-btn px-3.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-medium shadow-lg shadow-indigo-500/30 border border-indigo-400">Best</button>
+          </div>
+          <button id="downloadNowBtn" class="mt-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-medium transition shadow-lg shadow-indigo-500/30 w-full max-w-xs flex items-center justify-center gap-2">
+            <i class="fa-solid fa-download"></i>Download Now
+          </button>
+          <button onclick="resetApp()" class="text-xs text-slate-400 hover:text-white underline mt-1">
+            Back to Search
+          </button>
+        `);
+
+        // Resolution selection
+        $(document).off('click', '.res-btn').on('click', '.res-btn', function() {
+          $('.res-btn').removeClass('bg-indigo-600 border-indigo-400 shadow-lg shadow-indigo-500/30').addClass('bg-slate-800 border-white/10');
+          $(this).removeClass('bg-slate-800 border-white/10').addClass('bg-indigo-600 border-indigo-400 shadow-lg shadow-indigo-500/30');
+          selectedFormat = $(this).attr('data-res');
+        });
+
+        $('#downloadNowBtn').on('click', function() {
+          if (typeof Android !== 'undefined' && Android.startDownload) {
+            Android.startDownload(url || currentVideoUrl, selectedFormat, title || currentVideoTitle || 'Video');
+          }
+        });
+      };
+
+      window.onVideoInfoError = function(errorMessage) {
+        resetApp();
+        if (typeof Android !== 'undefined' && Android.showToast) {
+          Android.showToast(errorMessage);
+        } else {
+          alert(errorMessage);
+        }
+      };
+
+      window.resetApp = function() {
+        $('#videoUrl').val('');
+        $('#fetchingUI').removeClass('flex flex-col items-center justify-center gap-4 h-full w-full text-center').addClass('hidden');
+        $('#thumbnailUI').removeClass('flex flex-col items-center justify-center gap-4 text-center w-full max-w-2xl').addClass('hidden').html('');
+        $('#linkUI').show();
+      };
+
+      function formatDuration(seconds) {
+        if (!seconds || seconds <= 0) return 'Unknown';
+        const hrs = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        const secs = seconds % 60;
+        if (hrs > 0) return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+    });
+  </script>
+</body>
+</html>
